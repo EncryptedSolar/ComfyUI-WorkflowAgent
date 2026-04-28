@@ -1,4 +1,5 @@
 import asyncio
+import json
 import requests
 from pathlib import Path
 from aiohttp import web
@@ -16,6 +17,13 @@ class LLMAgentBridge:
                 "api_key":       ("STRING", {"default": "paste-key-here"}),
                 "positive_tags": ("STRING", {"multiline": True, "default": ""}),
                 "negative_tags": ("STRING", {"multiline": True, "default": ""}),
+                "width":         ("INT",    {"default": 1024, "min": 64, "max": 8192}),
+                "height":        ("INT",    {"default": 1024, "min": 64, "max": 8192}),
+                "steps":         ("INT",    {"default": 20,   "min": 1,  "max": 100}),
+                "cfg":           ("FLOAT",  {"default": 7.0,  "min": 0.0, "max": 30.0}),
+                "sampler_name":  ("STRING", {"default": "euler"}),
+                "scheduler":     ("STRING", {"default": "normal"}),
+                "denoise":       ("FLOAT",  {"default": 1.0,  "min": 0.0, "max": 1.0}),
             },
             "hidden": {
                 "prompt":       "PROMPT",
@@ -27,13 +35,12 @@ class LLMAgentBridge:
     def IS_CHANGED(cls, **kwargs):
         return float("nan")
 
-    RETURN_TYPES  = ("STRING", "STRING", "STRING")
-    RETURN_NAMES  = ("positive", "negative", "agent_notes")
+    RETURN_TYPES  = ("STRING", "STRING", "INT", "INT", "INT", "FLOAT", "STRING", "STRING", "FLOAT", "STRING")
+    RETURN_NAMES  = ("positive", "negative", "width", "height", "steps", "cfg", "sampler_name", "scheduler", "denoise", "agent_notes")
     FUNCTION      = "execute"
     CATEGORY      = "AIAgents"
 
     def get_knowledge(self, active_checkpoint="unknown"):
-        import json
 
         knowledge_dir = (Path(__file__).parent / "knowledge").resolve()
         models_dir    = knowledge_dir / "models"
@@ -69,6 +76,16 @@ class LLMAgentBridge:
         content = profile_path.read_text(encoding="utf-8", errors="replace")
         print(f"[Agent] Knowledge loaded: {profile_path.name} ({len(content)} chars).")
         return content
+
+    def get_node_docs(self):
+        nodes_dir = (Path(__file__).parent / "knowledge" / "nodes").resolve()
+        docs = []
+        if nodes_dir.is_dir():
+            for md_file in sorted(nodes_dir.glob("*.md")):
+                content = md_file.read_text(encoding="utf-8", errors="replace")
+                docs.append(f"--- {md_file.name} ---\n{content}")
+                print(f"[Agent] Node doc loaded: {md_file.name} ({len(content)} chars).")
+        return "\n\n".join(docs)
 
     def get_workflow_context(self, prompt_json):
         checkpoint   = "Unknown"
@@ -114,14 +131,16 @@ class LLMAgentBridge:
         return content
 
     def execute(self, prompt_text, model_name, base_url, api_key,
-                positive_tags, negative_tags, prompt=None, extra_pnginfo=None):
+                positive_tags, negative_tags,
+                width, height, steps, cfg, sampler_name, scheduler, denoise,
+                prompt=None, extra_pnginfo=None):
 
         if extra_pnginfo is not None:
             extra_pnginfo["agent_positive_tags"] = positive_tags
             extra_pnginfo["agent_negative_tags"] = negative_tags
             print("[Agent] SUCCESS: Metadata injected into extra_pnginfo.")
 
-        return (positive_tags, negative_tags, "Generated via UI")
+        return (positive_tags, negative_tags, width, height, steps, cfg, sampler_name, scheduler, denoise, "Generated via UI")
 
 
 # --- Async API route (runs outside the graph execution thread) ---
@@ -144,16 +163,15 @@ async def generate_tags(request):
 
     print(f"[Agent] Active checkpoint received: {active_checkpoint}")
     knowledge     = _bridge.get_knowledge(active_checkpoint)
+    node_docs     = _bridge.get_node_docs()
     workflow_ctx  = _bridge.get_workflow_context(None)
     system_prompt = _bridge.get_system_prompt()
 
     user_message = (
         f"KNOWLEDGE BASE:\n{knowledge}\n\n"
+        f"NODE SPECS:\n{node_docs}\n\n"
         f"WORKFLOW CONTEXT:\n{workflow_ctx}\n\n"
-        f"USER REQUEST:\n{prompt_text}\n\n"
-        "INSTRUCTIONS:\n"
-        "Generate positive and negative tags. Use '### NEGATIVE ###' as a separator.\n"
-        "RESPONSE FORMAT: [positive tags] ### NEGATIVE ### [negative tags]"
+        f"USER REQUEST:\n{prompt_text}"
     )
 
     messages = [
@@ -167,15 +185,18 @@ async def generate_tags(request):
             None, _bridge.call_llm, base_url, api_key, model_name, messages
         )
 
-        if "### NEGATIVE ###" in raw_response:
-            pos, neg = raw_response.split("### NEGATIVE ###", 1)
-        else:
-            pos = raw_response
-            neg = "blurry, low quality, distorted"
-            print("[Agent] !! WARNING: No separator found in LLM response !!")
+        try:
+            parsed = json.loads(raw_response)
+        except json.JSONDecodeError as exc:
+            print(f"[Agent] FATAL ERROR: LLM returned invalid JSON — {exc}")
+            print(f"[Agent] Raw response was:\n{raw_response}")
+            print("\n" + "=" * 40)
+            print("AGENT API REQUEST FAILED")
+            print("=" * 40 + "\n")
+            return web.json_response({"error": f"Invalid JSON from LLM: {exc}"}, status=500)
 
-        pos = pos.strip()
-        neg = neg.strip()
+        pos = parsed.get("prompts", {}).get("positive", "")
+        neg = parsed.get("prompts", {}).get("negative", "")
 
         print("\n>>> POSITIVE TAGS:")
         print("-" * 20)
@@ -183,13 +204,16 @@ async def generate_tags(request):
         print("\n>>> NEGATIVE TAGS:")
         print("-" * 20)
         print(neg)
+        print("\n>>> SETTINGS:")
+        print("-" * 20)
+        print(parsed.get("settings", {}))
         print("-" * 20)
 
         print("\n" + "=" * 40)
         print("AGENT API REQUEST COMPLETE")
         print("=" * 40 + "\n")
 
-        return web.json_response({"positive": pos, "negative": neg})
+        return web.json_response(parsed)
 
     except Exception as exc:
         print(f"[Agent] FATAL ERROR: {str(exc)}")

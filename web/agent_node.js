@@ -9,13 +9,18 @@ app.registerExtension({
             nodeType.prototype.onNodeCreated = function () {
                 const r = onNodeCreated ? onNodeCreated.apply(this, arguments) : undefined;
 
+                const setWidget = (name, value) => {
+                    const w = this.widgets.find((w) => w.name === name);
+                    if (w !== undefined && value !== undefined) w.value = value;
+                };
+
+                const getWidget = (name) => {
+                    const w = this.widgets.find((w) => w.name === name);
+                    return w ? w.value : "";
+                };
+
                 this.addWidget("button", "🤖 Generate Tags", "button", async () => {
                     console.log("[Agent] Button clicked. Fetching tags...");
-
-                    const getVal = (name) => {
-                        const w = this.widgets.find((w) => w.name === name);
-                        return w ? w.value : "";
-                    };
 
                     const checkpointNode = app.graph._nodes.find(
                         (n) => n.type === "CheckpointLoaderSimple" || n.type === "CheckpointLoader"
@@ -25,10 +30,10 @@ app.registerExtension({
                     console.log("[Agent] Active checkpoint:", active_checkpoint);
 
                     const payload = {
-                        prompt_text:       getVal("prompt_text"),
-                        model_name:        getVal("model_name"),
-                        base_url:          getVal("base_url"),
-                        api_key:           getVal("api_key"),
+                        prompt_text:       getWidget("prompt_text"),
+                        model_name:        getWidget("model_name"),
+                        base_url:          getWidget("base_url"),
+                        api_key:           getWidget("api_key"),
                         active_checkpoint: active_checkpoint,
                     };
 
@@ -39,17 +44,35 @@ app.registerExtension({
                             body:    JSON.stringify(payload),
                         });
 
-                        if (!resp.ok) throw new Error(`Server error: ${resp.status}`);
+                        if (!resp.ok) {
+                            const err = await resp.json().catch(() => ({}));
+                            console.error("[Agent] Server error:", resp.status, err.error ?? "");
+                            return;
+                        }
 
-                        const data      = await resp.json();
-                        const posWidget = this.widgets.find((w) => w.name === "positive_tags");
-                        const negWidget = this.widgets.find((w) => w.name === "negative_tags");
+                        const data = await resp.json();
 
-                        if (posWidget) posWidget.value = data.positive || "";
-                        if (negWidget) negWidget.value = data.negative || "";
+                        if (!data.prompts || !data.settings) {
+                            console.error("[Agent] Malformed response — missing prompts or settings:", data);
+                            return;
+                        }
+
+                        setWidget("positive_tags", data.prompts.positive);
+                        setWidget("negative_tags", data.prompts.negative);
+
+                        for (const [key, value] of Object.entries(data.settings)) {
+                            setWidget(key, value);
+                        }
+
+                        const notesWidget = this.widgets.find((w) => w.name === "agent_notes");
+                        if (notesWidget) {
+                            notesWidget.value = data.notes ?? "";
+                        } else {
+                            console.log("[Agent] Notes:", data.notes);
+                        }
 
                         this.setDirtyCanvas(true);
-                        console.log("[Agent] Success: Tags updated.");
+                        console.log("[Agent] Success: All widgets updated.");
                     } catch (err) {
                         console.error("[Agent] Request failed:", err);
                     }
