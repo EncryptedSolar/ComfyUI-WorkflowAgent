@@ -1,0 +1,13 @@
+Here's some metadata I have gathered from civitai for this checkpoint model. 
+1. Positive Prompt: bread icon, soft light, art, 4k, best quality, masterpiece, white background 
+Negative prompt: bad-artist,  People, woman,
+Steps: 25, CFG scale: 7, Sampler: Euler a, Seed: 637567257, TI: bad-artist, Size: 800x800, Model: mfcgPseudoMix_v10, Version: f2.0.1v1.10.1-previous-642-gf3672ffb, Model hash: 68da7f649d, Schedule type: Automatic  
+
+2. Positive Prompt: police officer running, chasing creatures made of doughnuts, surreal city street, living doughnuts, bouncing glazed doughnuts, frosting and sprinkles, whimsical scene, playful chase, candy-colored environment, surreal humor, made of doughnuts, d0nu71f13d
+ <lora:Donutified_World_Morph:.9>
+Negative prompt: blurry, low resolution, photorealism, realistic pastries, dark lighting, horror elements, cluttered background, distorted anatomy, gore, melted textures, dirty surfaces, text, watermark, nsfw, muted colors, scary expressions, glitch effects
+Steps: 25, CFG scale: 7, Sampler: DPM++ 2M, Seed: 2536680209, Size: 1344x768, Model: gameIconInstitute_v4XL, Version: v1.10.1-89-g2174ce5a, Model hash: ff9e1fb308, Schedule type: Karras
+
+3. Positive prompt: white background, book
+Negative prompt: ((wrong fingers, extra feet, extra hands)),(worst quality:2), (low quality:2), (normal quality:2), lowres, normal quality, ((monochrome)), ((grayscale)), skin spots, acnes, skin blemishes, age spot, glans,extra fingers,fewer fingers,strange fingers,bad hand
+Steps: 22, CFG scale: 8, Sampler: DPM++ 2M SDE, Seed: 1102608110, Size: 900x900, Model: gameIconInstitute_v4XL, Version: f2.0.1v1.10.1-previous-642-gf3672ffb, Model hash: 8a58d18e75, Hires upscale: 2, Schedule type: Karras, Hires Module 1: Use same choices, Hires upscaler: 4x-UltraSharp, Hires CFG Scale: 5, Denoising strength: 0.7
