@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git -C \"d:/ComfyUI/custom_nodes/ComfyUI-WorkflowAgent\" status)",
+      "Bash(git -C \"d:/ComfyUI/custom_nodes/ComfyUI-WorkflowAgent\" add CLAUDE.md __init__.py knowledge/ llm_bridge.py web/)"
+    ]
+  }
+}
